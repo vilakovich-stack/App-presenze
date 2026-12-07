@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Aretusa Presenze Pro 4.15</title>
+    <title>Aretusa Presenze Pro 4.16</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
@@ -411,6 +411,27 @@
                 </select>
                 <span id="rosterResultCount" class="text-xs font-bold text-blue-600 whitespace-nowrap"></span>
             </div>
+            <section class="bg-white border border-blue-100 rounded-2xl p-3 space-y-3 shadow-sm">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-900"><i class="fa-solid fa-list-check text-blue-600 mr-1"></i> Elenco giocatori per anno</h3>
+                        <p class="text-[11px] text-slate-500">Seleziona gli anni di nascita. Tutti i giocatori corrispondenti, una sola volta.</p>
+                    </div>
+                    <div class="flex gap-2 shrink-0">
+                        <button type="button" class="text-[11px] text-blue-700 font-semibold" onclick="toggleAllRosterYears(true)">Tutti</button>
+                        <button type="button" class="text-[11px] text-slate-500 font-semibold" onclick="toggleAllRosterYears(false)">Nessuno</button>
+                    </div>
+                </div>
+                <div id="rosterExportYearChoices" class="flex flex-wrap gap-2"></div>
+                <div class="flex justify-between gap-2 items-center">
+                    <span id="rosterExportCount" class="text-xs font-bold text-blue-700">0 giocatori</span>
+                    <div class="flex gap-1.5">
+                        <button type="button" onclick="exportRosterYearsPDF()" class="rounded-lg bg-blue-700 text-white text-xs font-semibold px-3 py-2"><i class="fa-solid fa-file-pdf mr-1"></i> PDF</button>
+                        <button type="button" onclick="exportRosterYearsCSV()" class="rounded-lg bg-emerald-700 text-white text-xs font-semibold px-3 py-2"><i class="fa-solid fa-file-csv mr-1"></i> Excel / CSV</button>
+                    </div>
+                </div>
+                <div id="rosterExportPreview" class="max-h-44 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-xl"></div>
+            </section>
             <div id="rosterList" class="space-y-3 mt-4 pb-4">
                 <!-- Populated by JS -->
             </div>
@@ -606,21 +627,6 @@
                         <select id="playerHistoryTeam" onchange="renderPlayerHistory()" class="block w-full mt-1 p-2 border rounded-lg text-xs bg-white"></select>
                     </label>
                 </div>
-                <div class="bg-white border border-blue-100 rounded-xl p-3 space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-bold text-slate-800"><i class="fa-solid fa-file-export text-blue-600 mr-1"></i> Esporta storico per anni</span>
-                        <div class="flex items-center gap-2">
-                            <button type="button" class="text-[11px] text-blue-700 font-semibold" onclick="togglePlayerHistoryExportYears(true)">Tutti</button>
-                            <button type="button" class="text-[11px] text-slate-500 font-semibold" onclick="togglePlayerHistoryExportYears(false)">Nessuno</button>
-                        </div>
-                    </div>
-                    <div id="playerHistoryExportYears" class="flex flex-wrap gap-2"></div>
-                    <p class="text-[10px] text-slate-500">Seleziona uno o più anni. Il filtro categoria sopra si applica anche all'esportazione.</p>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button type="button" onclick="exportPlayerHistoryPDF()" class="rounded-lg bg-blue-700 text-white text-xs font-semibold py-2"><i class="fa-solid fa-file-pdf mr-1"></i> PDF</button>
-                        <button type="button" onclick="exportPlayerHistoryCSV()" class="rounded-lg bg-emerald-700 text-white text-xs font-semibold py-2"><i class="fa-solid fa-file-csv mr-1"></i> Excel / CSV</button>
-                    </div>
-                </div>
                 <div id="playerHistoryYearSummary" class="text-xs text-slate-600"></div>
                 <div id="playerHistoryMonths" class="grid grid-cols-2 gap-2"></div>
                 <div class="border-t border-blue-100 pt-3 space-y-2">
@@ -674,7 +680,98 @@
             const years=[...new Set(players.map(playerBirthYear).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
             el.innerHTML='<option value="ALL">Tutti gli anni</option>'+years.map(y=>'<option value="'+y+'">'+y+'</option>').join('')+'<option value="UNKNOWN">Anno non indicato</option>';
             el.value=years.includes(previous)||previous==='UNKNOWN'?previous:'ALL';
+            populateRosterExportYears();
         }
+        function populateRosterExportYears(){
+            const root=document.getElementById('rosterExportYearChoices');if(!root)return;
+            const prior=new Set([...root.querySelectorAll('input:checked')].map(e=>e.value));
+            const years=[...new Set(players.map(playerBirthYear).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
+            root.replaceChildren();
+            if(!years.length){root.textContent='Nessun anno di nascita registrato.';window.renderRosterExportYears();return;}
+            for(const year of years){
+                const label=document.createElement('label');
+                label.className='flex items-center gap-1.5 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2 text-xs font-semibold';
+                const cb=document.createElement('input');cb.type='checkbox';cb.value=year;
+                cb.className='roster-export-year accent-blue-700';
+                cb.checked=prior.has(year);
+                cb.addEventListener('change',window.renderRosterExportYears);
+                const span=document.createElement('span');span.textContent=year;label.append(cb,span);root.append(label);
+            }
+            window.renderRosterExportYears();
+        }
+        window.toggleAllRosterYears=function(value){
+            document.querySelectorAll('.roster-export-year').forEach(input=>{input.checked=value;});
+            window.renderRosterExportYears();
+        };
+        function selectedRosterYearPlayers(){
+            const years=new Set([...document.querySelectorAll('.roster-export-year:checked')].map(input=>input.value));
+            return players.filter(p=>years.has(playerBirthYear(p))).slice().sort((a,b)=>
+                (a.team||'').localeCompare(b.team||'','it')||
+                (a.surname||'').localeCompare(b.surname||'','it')||
+                (a.name||'').localeCompare(b.name||'','it'));
+        }
+        window.renderRosterExportYears=function(){
+            const result=selectedRosterYearPlayers();
+            const count=document.getElementById('rosterExportCount');
+            const preview=document.getElementById('rosterExportPreview');
+            if(count)count.textContent=result.length+' giocatori';
+            if(!preview)return;
+            preview.replaceChildren();
+            if(!result.length){
+                const line=document.createElement('p');line.className='p-3 text-xs text-slate-500';
+                line.textContent='Seleziona uno o più anni per visualizzare i giocatori.';
+                preview.append(line);return;
+            }
+            for(const p of result){
+                const line=document.createElement('div');
+                line.className='flex items-center justify-between gap-2 px-3 py-2 text-xs';
+                const name=document.createElement('span');name.className='font-semibold text-slate-800';
+                name.textContent=(p.surname||'')+' '+(p.name||'');
+                const details=document.createElement('span');details.className='text-slate-500 text-right';
+                details.textContent=(p.team||'—')+' · '+playerBirthYear(p)+(isInactive(p)?' · INATTIVO':'');
+                line.append(name,details);preview.append(line);
+            }
+        };
+        function collectRosterYearsExport(){
+            const years=[...document.querySelectorAll('.roster-export-year:checked')].map(input=>input.value).sort();
+            if(!years.length){showToast('Seleziona almeno un anno di nascita','error');return null;}
+            const selected=selectedRosterYearPlayers();
+            if(!selected.length){showToast('Nessun giocatore negli anni selezionati','error');return null;}
+            return {years,selected};
+        }
+        const escapeRosterYearHTML=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        window.exportRosterYearsCSV=function(){
+            const data=collectRosterYearsExport();if(!data)return;
+            const rows=[['Cognome','Nome','Anno di nascita','Squadra principale','Squadre di rinforzo','Posizioni','Equipazione','Stato'],
+                ...data.selected.map(p=>[p.surname||'',p.name||'',playerBirthYear(p),p.team||'',Array.isArray(p.reinforcementTeams)?p.reinforcementTeams.join(', '):'',getPlayerPositions(p).join(', '),p.hasEquipment===true?'Consegnata':'Non consegnata',isInactive(p)?'Inattivo':'Attivo'])];
+            const csv='\uFEFF'+rows.map(row=>row.map(cell=>'"'+String(cell??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+            const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
+            const url=URL.createObjectURL(blob),a=document.createElement('a');
+            a.href=url;a.download='Aretusa_Giocatori_Anni_'+data.years.join('-')+'.csv';
+            document.body.append(a);a.click();a.remove();
+            setTimeout(()=>URL.revokeObjectURL(url),12000);
+            showToast('Elenco giocatori esportato');
+        };
+        window.exportRosterYearsPDF=function(){
+            const data=collectRosterYearsExport();if(!data)return;
+            const popup=window.open('','_blank');if(!popup){showToast('Consenti i popup per salvare il PDF','error');return;}
+            const grouped=new Map();
+            for(const p of data.selected){const key=p.team||'Senza squadra';if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(p);}
+            const cards=[...grouped].map(([team,members])=>
+                '<section><h2>'+escapeRosterYearHTML(team)+' <small>('+members.length+')</small></h2><div class="cards">'+
+                members.map(p=>{
+                    const url=rosterPhoto(p.photo);
+                    const avatar=url?'<img src="'+escapeRosterYearHTML(url)+'" alt="Foto">':'<div class="avatar empty">'+escapeRosterYearHTML(getInitials(p.name,p.surname))+'</div>';
+                    return '<article>'+avatar+'<div><b>'+escapeRosterYearHTML((p.surname||'')+' '+(p.name||''))+'</b>'+
+                    '<p>'+escapeRosterYearHTML(playerBirthYear(p))+' · '+escapeRosterYearHTML(getPlayerPositions(p).join(', ')||'Posizione non indicata')+'</p>'+
+                    (Array.isArray(p.reinforcementTeams)&&p.reinforcementTeams.length?'<p>Rinforzo: '+escapeRosterYearHTML(p.reinforcementTeams.join(', '))+'</p>':'')+
+                    '<p>'+(p.hasEquipment===true?'✓ Equipazione':'○ Senza equipazione')+(isInactive(p)?' · INATTIVO':'')+'</p></div></article>';
+                }).join('')+'</div></section>').join('');
+            const html='<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aretusa Giocatori '+escapeRosterYearHTML(data.years.join(', '))+'</title><style>'+
+              '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#14243a;margin:0;background:#f1f5f9;font-size:12px}main{max-width:1000px;padding:22px;margin:10px auto;background:#fff}h1{font-size:21px;color:#1d4ed8;margin:0}header{margin-bottom:20px}header p{color:#64748b}section{margin:18px 0;break-inside:avoid}h2{border-bottom:2px solid #dbeafe;padding:5px 0;font-size:16px}h2 small{color:#64748b}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}article{display:flex;align-items:center;gap:10px;border:1px solid #e2e8f0;border-radius:10px;padding:8px;break-inside:avoid;min-height:64px}article img,.avatar{width:48px;height:48px;border-radius:50%;object-fit:cover;flex-shrink:0}.empty{display:flex;align-items:center;justify-content:center;background:#dbeafe;color:#1d4ed8;font-weight:800}article b{font-size:12px}article p{font-size:10px;margin:3px 0;color:#475569}.controls{margin-bottom:16px}.controls button{padding:10px;border:0;background:#1d4ed8;color:#fff;border-radius:8px;font-weight:bold}@media print{body{background:#fff}main{margin:0;padding:0}.controls{display:none}section{break-inside:auto}h2{break-after:avoid}}'+
+              '</style></head><body><main><div class="controls"><button onclick="window.print()">Stampa / Salva PDF</button></div><header><h1>ASD PALLAMANO ARETUSA</h1><p>Elenco giocatori · Anni di nascita: '+escapeRosterYearHTML(data.years.join(', '))+' · '+data.selected.length+' giocatori</p></header>'+cards+'</main></body></html>';
+            popup.document.open();popup.document.write(html);popup.document.close();
+        };
         const reinforces=(p,team)=>Array.isArray(p?.reinforcementTeams)&&p.reinforcementTeams.includes(team)&&p.team!==team;
         const belongsToTeam=(p,team)=>p.team===team||reinforces(p,team);
         const teamsForPlayer=p=>[...new Set([p.team,...(Array.isArray(p.reinforcementTeams)?p.reinforcementTeams:[])].filter(Boolean))];
