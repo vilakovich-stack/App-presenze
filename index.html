@@ -1795,19 +1795,6 @@
             // Select the most recent year with actual records if available.
             const last=all[all.length-1];
             year.value=last?.day.slice(0,4)||current;
-            const exportYears=document.getElementById('playerHistoryExportYears');
-            exportYears.replaceChildren();
-            const yearsWithEntries=new Set(all.map(row=>row.day.slice(0,4)));
-            for(const y of availableYears.filter(y=>yearsWithEntries.has(y))){
-                const label=document.createElement('label');
-                label.className='flex items-center gap-1.5 rounded-lg border border-blue-100 bg-slate-50 px-2 py-1.5 text-xs font-semibold';
-                const cb=document.createElement('input');
-                cb.type='checkbox';cb.className='player-history-export-year accent-blue-700';cb.value=y;
-                cb.checked=y===(last?.day.slice(0,4)||current);
-                const span=document.createElement('span');span.textContent=y;
-                label.append(cb,span);exportYears.append(label);
-            }
-            if(!yearsWithEntries.size)exportYears.textContent='Nessun anno con presenze registrate.';
             teams.replaceChildren(new Option('Tutte le categorie','ALL'));
             const categories=[...new Set([...teamsForPlayer(player),...all.map(row=>row.category)])].filter(Boolean);
             categories.forEach(t=>teams.add(new Option(t,t)));
@@ -1817,78 +1804,6 @@
             month.value=last?.day.slice(5,7)||String(new Date().getMonth()+1).padStart(2,'0');
             window.renderPlayerHistory();
         }
-
-        window.togglePlayerHistoryExportYears=function(checked){
-            document.querySelectorAll('#playerHistoryExportYears .player-history-export-year').forEach(el=>{el.checked=checked;});
-        };
-        function selectedPlayerHistoryExport(){
-            const id=document.getElementById('editPlayerId')?.value;
-            const player=players.find(p=>p.id===id);
-            if(!player){showToast('Seleziona un giocatore','error');return null;}
-            const years=[...document.querySelectorAll('#playerHistoryExportYears .player-history-export-year:checked')].map(el=>el.value).sort();
-            if(!years.length){showToast('Seleziona almeno un anno','error');return null;}
-            const category=document.getElementById('playerHistoryTeam')?.value||'ALL';
-            const rows=playerHistoryRecords(player,null,category).filter(r=>years.includes(r.day.slice(0,4)));
-            if(!rows.length){showToast('Nessuna presenza o assenza registrata negli anni selezionati','error');return null;}
-            rows.sort((a,b)=>a.day.localeCompare(b.day)||a.category.localeCompare(b.category));
-            const totalPresent=rows.filter(r=>r.status==='present').length;
-            const totalAbsent=rows.length-totalPresent;
-            const byYear=years.map(year=>{
-                const subset=rows.filter(r=>r.day.startsWith(year+'-'));
-                const present=subset.filter(r=>r.status==='present').length;
-                return {year,present,absent:subset.length-present,total:subset.length,rate:subset.length?Math.round(present/subset.length*100):null};
-            });
-            return {player,years,category,rows,byYear,totalPresent,totalAbsent,rate:Math.round(totalPresent/rows.length*100)};
-        }
-        const historyExportEsc=text=>String(text??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-        const historyExportFilename=data=>('Aretusa_Storico_'+[data.player.surname,data.player.name].filter(Boolean).join('_')+'_'+data.years.join('-')).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,120);
-        window.exportPlayerHistoryCSV=function(){
-            const data=selectedPlayerHistoryExport();if(!data)return;
-            const quoted=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-            const lines=[['Giocatore','Anni selezionati','Categoria filtro','Data','Squadra','Stato'],...data.rows.map(r=>[
-                (data.player.surname||'')+' '+(data.player.name||''),
-                data.years.join(', '),data.category==='ALL'?'Tutte':data.category,
-                r.day,r.category,r.status==='present'?'Presente':'Assente'
-            ])];
-            lines.push([]);
-            lines.push(['Anno','Presenze','Assenze','Registrazioni','Frequenza %','']);
-            for(const y of data.byYear)lines.push([y.year,y.present,y.absent,y.total,y.rate===null?'':y.rate,'']);
-            lines.push(['Totale',data.totalPresent,data.totalAbsent,data.rows.length,data.rate,'']);
-            const csv='\uFEFF'+lines.map(line=>line.map(quoted).join(';')).join('\r\n');
-            const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
-            const url=URL.createObjectURL(blob);
-            const link=document.createElement('a');link.href=url;link.download=historyExportFilename(data)+'.csv';
-            document.body.append(link);link.click();link.remove();
-            setTimeout(()=>URL.revokeObjectURL(url),12000);
-            showToast('Storico esportato in CSV');
-        };
-        window.exportPlayerHistoryPDF=function(){
-            const data=selectedPlayerHistoryExport();if(!data)return;
-            const popup=window.open('','_blank');
-            if(!popup){showToast('Consenti le finestre popup per esportare PDF','error');return;}
-            const reportMonthNames=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
-            const monthGroups=new Map();
-            for(const row of data.rows){
-                const key=row.day.slice(0,7);
-                if(!monthGroups.has(key))monthGroups.set(key,[]);
-                monthGroups.get(key).push(row);
-            }
-            const yearRows=data.byYear.map(x=>'<tr><td>'+historyExportEsc(x.year)+'</td><td class="yes">'+x.present+'</td><td class="no">'+x.absent+'</td><td>'+x.total+'</td><td>'+ (x.rate===null?'—':x.rate+'%')+'</td></tr>').join('');
-            const details=[...monthGroups].map(([month,rows])=>{
-                const present=rows.filter(r=>r.status==='present').length;
-                return '<section class="month"><h3>'+reportMonthNames[Number(month.slice(5,7))-1]+' '+month.slice(0,4)+' <small>'+present+' presenti · '+(rows.length-present)+' assenti</small></h3>'+
-                    '<table><thead><tr><th>Data</th><th>Squadra</th><th>Esito</th></tr></thead><tbody>'+
-                    rows.map(row=>'<tr><td>'+historyExportEsc(row.day.slice(8,10)+'/'+row.day.slice(5,7)+'/'+row.day.slice(0,4))+'</td><td>'+historyExportEsc(row.category)+'</td><td class="'+(row.status==='present'?'yes':'no')+'">'+(row.status==='present'?'PRESENTE':'ASSENTE')+'</td></tr>').join('')+'</tbody></table></section>';
-            }).join('');
-            const html='<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Storico giocatore '+historyExportEsc(data.years.join(', '))+'</title><style>'+
-                '@page{size:A4;margin:13mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#14243a;margin:0;background:#f1f5f9;font-size:12px}main{max-width:820px;margin:18px auto;padding:24px;background:white}h1{font-size:21px;color:#1d4ed8;margin:0 0 6px}.muted{color:#64748b}h2{font-size:16px;margin:18px 0 7px}.summary{display:flex;gap:10px;margin:14px 0}.summary>div{border:1px solid #dbeafe;border-radius:10px;padding:12px;flex:1}.summary b{display:block;font-size:20px}.yes{color:#047857;font-weight:700}.no{color:#b91c1c;font-weight:700}table{width:100%;border-collapse:collapse;font-size:11px;margin:10px 0}th,td{text-align:left;padding:7px;border-bottom:1px solid #e2e8f0}th{background:#eff6ff}h3{font-size:14px;border-bottom:2px solid #dbeafe;padding:6px 0;margin:20px 0 7px}h3 small{font-weight:normal;color:#64748b;margin-left:10px}.month{break-inside:avoid}.actions{display:flex;gap:10px;margin:0 0 15px}.actions button{background:#1d4ed8;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:bold}.foot{font-size:10px;color:#64748b;margin-top:24px}@media print{body{background:#fff}main{padding:0;margin:0;max-width:none}.actions{display:none}.month{page-break-inside:avoid}}'+
-                '</style></head><body><main><div class="actions"><button onclick="window.print()">Stampa / Salva PDF</button></div><h1>ASD PALLAMANO ARETUSA</h1><p class="muted">Storico presenze giocatore · '+historyExportEsc(data.years.join(', '))+'</p>'+
-                '<h2>'+historyExportEsc((data.player.surname||'')+' '+(data.player.name||''))+'</h2><p class="muted">Categoria: '+historyExportEsc(data.category==='ALL'?'Tutte le categorie':data.category)+'</p>'+
-                '<div class="summary"><div><b class="yes">'+data.totalPresent+'</b>Presenze</div><div><b class="no">'+data.totalAbsent+'</b>Assenze</div><div><b>'+data.rate+'%</b>Frequenza</div></div>'+
-                '<h2>Riepilogo per anno</h2><table><thead><tr><th>Anno</th><th>Presenze</th><th>Assenze</th><th>Registrazioni</th><th>Frequenza</th></tr></thead><tbody>'+yearRows+'</tbody></table>'+
-                '<h2>Dettaglio delle giornate</h2>'+details+'<p class="foot">Sono inclusi soltanto i giorni con presenza o assenza registrata. Documento interno.</p></main></body></html>';
-            popup.document.open();popup.document.write(html);popup.document.close();
-        };
 
         window.renderPlayerHistory=function(){
             const playerId=document.getElementById('editPlayerId')?.value;
