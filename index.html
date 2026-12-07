@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Aretusa Presenze Pro 4.16</title>
+    <title>Aretusa Presenze Pro 4.17</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
@@ -415,7 +415,7 @@
                 <div class="flex items-center justify-between gap-2">
                     <div>
                         <h3 class="font-bold text-sm text-slate-900"><i class="fa-solid fa-list-check text-blue-600 mr-1"></i> Elenco giocatori per anno</h3>
-                        <p class="text-[11px] text-slate-500">Seleziona gli anni di nascita. Tutti i giocatori corrispondenti, una sola volta.</p>
+                        <p class="text-[11px] text-slate-500">Seleziona gli anni di nascita. Solo giocatori attivi, senza duplicati.</p>
                     </div>
                     <div class="flex gap-2 shrink-0">
                         <button type="button" class="text-[11px] text-blue-700 font-semibold" onclick="toggleAllRosterYears(true)">Tutti</button>
@@ -685,7 +685,7 @@
         function populateRosterExportYears(){
             const root=document.getElementById('rosterExportYearChoices');if(!root)return;
             const prior=new Set([...root.querySelectorAll('input:checked')].map(e=>e.value));
-            const years=[...new Set(players.map(playerBirthYear).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
+            const years=[...new Set(players.filter(isActive).map(playerBirthYear).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
             root.replaceChildren();
             if(!years.length){root.textContent='Nessun anno di nascita registrato.';window.renderRosterExportYears();return;}
             for(const year of years){
@@ -705,7 +705,7 @@
         };
         function selectedRosterYearPlayers(){
             const years=new Set([...document.querySelectorAll('.roster-export-year:checked')].map(input=>input.value));
-            return players.filter(p=>years.has(playerBirthYear(p))).slice().sort((a,b)=>
+            return players.filter(p=>isActive(p)&&years.has(playerBirthYear(p))).slice().sort((a,b)=>
                 (a.team||'').localeCompare(b.team||'','it')||
                 (a.surname||'').localeCompare(b.surname||'','it')||
                 (a.name||'').localeCompare(b.name||'','it'));
@@ -719,7 +719,7 @@
             preview.replaceChildren();
             if(!result.length){
                 const line=document.createElement('p');line.className='p-3 text-xs text-slate-500';
-                line.textContent='Seleziona uno o più anni per visualizzare i giocatori.';
+                line.textContent='Seleziona uno o più anni per visualizzare i giocatori attivi.';
                 preview.append(line);return;
             }
             for(const p of result){
